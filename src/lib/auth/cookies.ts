@@ -1,5 +1,11 @@
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
+import {
+  ACCESS_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
+  CSRF_HEADER_NAME,
+  REFRESH_COOKIE_NAME,
+} from "@/lib/auth/constants";
 
 /**
  * Cookie-based auth, never localStorage/sessionStorage: an access token
@@ -10,10 +16,10 @@ import { randomBytes } from "node:crypto";
  * every state-changing request, verified server-side in `verifyCsrf`.
  */
 
-const ACCESS_COOKIE = "keepr_access_token";
-const REFRESH_COOKIE = "keepr_refresh_token";
-const CSRF_COOKIE = "keepr_csrf_token";
-export const CSRF_HEADER = "x-csrf-token";
+export const ACCESS_COOKIE = ACCESS_COOKIE_NAME;
+export const REFRESH_COOKIE = REFRESH_COOKIE_NAME;
+export const CSRF_COOKIE = CSRF_COOKIE_NAME;
+export const CSRF_HEADER = CSRF_HEADER_NAME;
 
 const isProduction = process.env.NODE_ENV === "production";
 

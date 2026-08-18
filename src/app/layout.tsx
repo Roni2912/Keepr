@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
+import { ToastProvider } from "@/components/ui/Toast";
 import "./globals.css";
 
 const inter = Inter({
@@ -15,16 +16,13 @@ const sora = Sora({
 });
 
 export const metadata: Metadata = {
-  title: "Keepr — Your files, kept safe",
+  title: "Keepr - Your files, kept safe",
   description:
     "Keepr is a secure personal file vault. Upload, organize, and share your files with confidence.",
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1117" },
-  ],
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -34,7 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${sora.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="h-full font-sans">{children}</body>
+      <body className="h-full font-sans">
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }

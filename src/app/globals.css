@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 /*
- * Design tokens — the single source of truth for color, type, and shape.
+ * Design tokens - the single source of truth for color, type, and shape.
  * Change a value here (or add a new one) and it is instantly available as a
  * Tailwind utility everywhere (`bg-primary`, `text-muted-foreground`,
  * `font-display`, `rounded-lg`, ...). Nothing below should be duplicated
- * or hard-coded in components — components should only ever reference
+ * or hard-coded in components - components should only ever reference
  * these tokens via Tailwind classes.
  */
 
@@ -47,37 +47,41 @@
   --radius: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.16 0.015 264);
-    --foreground: oklch(0.95 0.005 264);
+/*
+ * Dark palette - defined but dormant. Keepr defaults to a fixed light
+ * theme (Google's homepage never follows OS dark mode either). Flip a
+ * future dashboard/settings toggle by setting data-theme="dark" on <html>;
+ * these tokens take over automatically without touching any component.
+ */
+[data-theme="dark"] {
+  --background: oklch(0.16 0.015 264);
+  --foreground: oklch(0.95 0.005 264);
 
-    --card: oklch(0.2 0.015 264);
-    --card-foreground: oklch(0.95 0.005 264);
+  --card: oklch(0.2 0.015 264);
+  --card-foreground: oklch(0.95 0.005 264);
 
-    --primary: oklch(0.68 0.17 262);
-    --primary-hover: oklch(0.74 0.17 262);
-    --primary-foreground: oklch(0.14 0.02 264);
+  --primary: oklch(0.68 0.17 262);
+  --primary-hover: oklch(0.74 0.17 262);
+  --primary-foreground: oklch(0.14 0.02 264);
 
-    --secondary: oklch(0.26 0.015 264);
-    --secondary-foreground: oklch(0.95 0.005 264);
+  --secondary: oklch(0.26 0.015 264);
+  --secondary-foreground: oklch(0.95 0.005 264);
 
-    --accent: oklch(0.72 0.13 199);
-    --accent-foreground: oklch(0.14 0.03 199);
+  --accent: oklch(0.72 0.13 199);
+  --accent-foreground: oklch(0.14 0.03 199);
 
-    --muted: oklch(0.26 0.015 264);
-    --muted-foreground: oklch(0.68 0.015 264);
-    --border: oklch(0.32 0.015 264);
-    --input: oklch(0.32 0.015 264);
-    --ring: oklch(0.68 0.17 262);
+  --muted: oklch(0.26 0.015 264);
+  --muted-foreground: oklch(0.68 0.015 264);
+  --border: oklch(0.32 0.015 264);
+  --input: oklch(0.32 0.015 264);
+  --ring: oklch(0.68 0.17 262);
 
-    --success: oklch(0.7 0.15 149);
-    --success-foreground: oklch(0.14 0.02 264);
-    --warning: oklch(0.8 0.16 79);
-    --warning-foreground: oklch(0.2 0.03 79);
-    --danger: oklch(0.68 0.2 27);
-    --danger-foreground: oklch(0.14 0.02 264);
-  }
+  --success: oklch(0.7 0.15 149);
+  --success-foreground: oklch(0.14 0.02 264);
+  --warning: oklch(0.8 0.16 79);
+  --warning-foreground: oklch(0.2 0.03 79);
+  --danger: oklch(0.68 0.2 27);
+  --danger-foreground: oklch(0.14 0.02 264);
 }
 
 @theme inline {

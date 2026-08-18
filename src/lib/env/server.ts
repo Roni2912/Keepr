@@ -1,14 +1,14 @@
 import { z } from "zod";
 
 /**
- * Server-only env access. Each feature area (db, auth, s3, redis) is
+ * Server-only env access. Each feature area (db, auth, s3) is
  * validated lazily and independently the first time it's used, and the
- * parsed result is cached — so, e.g., the landing page can render with no
- * env vars set at all, while a route that actually touches Postgres fails
- * fast with a clear message naming the missing variable, instead of a
- * confusing downstream error.
+ * parsed result is cached, so the landing page can render with no env vars
+ * set at all, while a route that actually touches Postgres fails fast with
+ * a clear message naming the missing variable, instead of a confusing
+ * downstream error.
  *
- * Never import this module from a "use client" component — importing it
+ * Never import this module from a "use client" component - importing it
  * anywhere in a client bundle would be a build-time signal something is
  * wrong, since none of these values are meant to reach the browser.
  */
@@ -43,10 +43,3 @@ const s3Schema = z.object({
 });
 
 export const getS3Env = memo(() => s3Schema.parse(process.env));
-
-const redisSchema = z.object({
-  UPSTASH_REDIS_REST_URL: z.url(),
-  UPSTASH_REDIS_REST_TOKEN: z.string().min(1),
-});
-
-export const getRedisEnv = memo(() => redisSchema.parse(process.env));

@@ -35,14 +35,14 @@ export default function Home() {
             <br className="sm:hidden" /> kept safe.
           </h1>
           <p className="max-w-md text-balance text-[clamp(0.95rem,2.2vw,1.125rem)] text-muted-foreground">
-            Upload, organize, and share your files with confidence — every
+            Upload, organize, and share your files with confidence - every
             file private by default, public only when you say so.
           </p>
         </div>
 
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
           <ButtonLink href="/register" variant="primary" size="lg">
-            Get started — it&apos;s free
+            Get started - it&apos;s free
           </ButtonLink>
           <ButtonLink href="/login" variant="secondary" size="lg">
             Sign in
