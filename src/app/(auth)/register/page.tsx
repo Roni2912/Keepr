@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { PasswordStrengthHint } from "@/components/auth/PasswordStrengthHint";
 import { apiFetch } from "@/lib/api-client";
 import type { PublicUser } from "@/lib/auth/user";
 
@@ -52,9 +53,7 @@ export default function RegisterPage() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="name">
-          Name <span className="text-muted-foreground">(optional)</span>
-        </Label>
+        <Label htmlFor="name">Name</Label>
         <Input
           id="name"
           type="text"
@@ -86,6 +85,7 @@ export default function RegisterPage() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
+        <PasswordStrengthHint password={password} />
         {fieldErrors.password && <p className="text-sm text-danger">{fieldErrors.password}</p>}
       </div>
 
