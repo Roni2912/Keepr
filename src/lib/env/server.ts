@@ -1,22 +1,26 @@
-import { z } from "zod";
+import { z, ZodError } from "zod";
+import { logger } from "@/lib/logger";
 
-/**
- * Server-only env access. Each feature area (db, auth, s3) is
- * validated lazily and independently the first time it's used, and the
- * parsed result is cached, so the landing page can render with no env vars
- * set at all, while a route that actually touches Postgres fails fast with
- * a clear message naming the missing variable, instead of a confusing
- * downstream error.
- *
- * Never import this module from a "use client" component - importing it
- * anywhere in a client bundle would be a build-time signal something is
- * wrong, since none of these values are meant to reach the browser.
- */
-
-function memo<T>(parse: () => T): () => T {
+// Server-only. Each feature area validates lazily on first use, so missing S3
+// keys don't crash routes that never touch S3. Never import from "use client".
+function memo<T>(scope: string, parse: () => T): () => T {
   let cached: T | undefined;
   return () => {
-    if (cached === undefined) cached = parse();
+    if (cached === undefined) {
+      try {
+        cached = parse();
+      } catch (error) {
+        // Detail stays server-side; callers only ever see a generic 500 via fail().
+        if (error instanceof ZodError) {
+          logger.error({
+            activity: "env.invalid",
+            scope,
+            issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+          });
+        }
+        throw new Error(`Missing or invalid environment configuration for: ${scope}`);
+      }
+    }
     return cached;
   };
 }
@@ -25,7 +29,7 @@ const dbSchema = z.object({
   DATABASE_URL: z.url(),
 });
 
-export const getDbEnv = memo(() => dbSchema.parse(process.env));
+export const getDbEnv = memo("db", () => dbSchema.parse(process.env));
 
 const authSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
@@ -33,7 +37,7 @@ const authSchema = z.object({
   CSRF_SECRET: z.string().min(32),
 });
 
-export const getAuthEnv = memo(() => authSchema.parse(process.env));
+export const getAuthEnv = memo("auth", () => authSchema.parse(process.env));
 
 const s3Schema = z.object({
   AWS_REGION: z.string().min(1),
@@ -42,4 +46,4 @@ const s3Schema = z.object({
   S3_BUCKET_NAME: z.string().min(1),
 });
 
-export const getS3Env = memo(() => s3Schema.parse(process.env));
+export const getS3Env = memo("s3", () => s3Schema.parse(process.env));

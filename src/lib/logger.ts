@@ -1,16 +1,13 @@
 import pino from "pino";
 
-const isDev = process.env.NODE_ENV !== "production";
-
-/**
- * Central structured logger. Every log line carries a timestamp, level, and
- * `activity` label; request logs additionally carry method/path/status/
- * durationMs. Secrets are redacted so a stray `logger.info(body)` can never
- * leak a password or token into log storage.
- */
+// Single-line JSON in every environment - identical locally and on Vercel
+// (Vercel captures stdout directly into its own log viewer, no file needed).
 export const logger = pino({
-  level: process.env.LOG_LEVEL ?? (isDev ? "debug" : "info"),
+  level: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === "production" ? "info" : "debug"),
   timestamp: pino.stdTimeFunctions.isoTime,
+  formatters: {
+    level: (label) => ({ level: label }),
+  },
   redact: {
     paths: [
       "password",
@@ -28,28 +25,13 @@ export const logger = pino({
     ],
     censor: "[REDACTED]",
   },
-  transport: isDev
-    ? {
-        target: "pino-pretty",
-        options: {
-          colorize: true,
-          translateTime: "yyyy-mm-dd HH:MM:ss",
-          ignore: "pid,hostname",
-        },
-      }
-    : undefined,
 });
 
 export type RouteResult = {
   status: number;
 };
 
-/**
- * Wraps an API route handler with request/response logging in a consistent
- * shape: { time, activity, method, path, status, durationMs }. Errors are
- * logged with the real stack server-side and rethrown so the route's own
- * error handling still controls the client-facing response.
- */
+// Logs { time, activity, method, path, status, durationMs }; rethrows so the route's own error handling still runs.
 export async function withRequestLogging<T extends RouteResult>(
   request: Request,
   activity: string,
@@ -67,6 +49,7 @@ export async function withRequestLogging<T extends RouteResult>(
       path,
       status: result.status,
       durationMs: Math.round(performance.now() - start),
+      message: `${method} ${path} -> ${result.status}`,
     });
     return result;
   } catch (error) {
@@ -77,6 +60,7 @@ export async function withRequestLogging<T extends RouteResult>(
       status: 500,
       durationMs: Math.round(performance.now() - start),
       err: error instanceof Error ? error.message : String(error),
+      message: `${method} ${path} -> 500`,
     });
     throw error;
   }

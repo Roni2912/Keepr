@@ -4,57 +4,31 @@ import {
   ACCESS_COOKIE_NAME,
   CSRF_COOKIE_NAME,
   CSRF_HEADER_NAME,
+  LEGACY_REFRESH_COOKIE_PATH,
   REFRESH_COOKIE_NAME,
+  accessCookieOptions,
+  csrfCookieOptions,
+  refreshCookieOptions,
 } from "@/lib/auth/constants";
-
-/**
- * Cookie-based auth, never localStorage/sessionStorage: an access token
- * (short-lived) and a refresh token (long-lived, scoped to the refresh
- * route only) are both httpOnly so client JS can never read them, closing
- * off the XSS-token-theft vector. CSRF is mitigated with a double-submit
- * token: a non-httpOnly cookie the client echoes back in a custom header on
- * every state-changing request, verified server-side in `verifyCsrf`.
- */
 
 export const ACCESS_COOKIE = ACCESS_COOKIE_NAME;
 export const REFRESH_COOKIE = REFRESH_COOKIE_NAME;
 export const CSRF_COOKIE = CSRF_COOKIE_NAME;
 export const CSRF_HEADER = CSRF_HEADER_NAME;
 
-const isProduction = process.env.NODE_ENV === "production";
-
-const ACCESS_MAX_AGE = 15 * 60;
-const REFRESH_MAX_AGE = 14 * 24 * 60 * 60;
-
 export async function setAccessTokenCookie(token: string) {
-  (await cookies()).set(ACCESS_COOKIE, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "strict",
-    path: "/",
-    maxAge: ACCESS_MAX_AGE,
-  });
+  (await cookies()).set(ACCESS_COOKIE, token, accessCookieOptions);
 }
 
 export async function setRefreshTokenCookie(token: string) {
-  (await cookies()).set(REFRESH_COOKIE, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "strict",
-    path: "/api/auth/refresh",
-    maxAge: REFRESH_MAX_AGE,
-  });
+  const store = await cookies();
+  store.set(REFRESH_COOKIE, "", { path: LEGACY_REFRESH_COOKIE_PATH, maxAge: 0 });
+  store.set(REFRESH_COOKIE, token, refreshCookieOptions);
 }
 
 export async function setCsrfCookie() {
   const token = randomBytes(32).toString("hex");
-  (await cookies()).set(CSRF_COOKIE, token, {
-    httpOnly: false,
-    secure: isProduction,
-    sameSite: "strict",
-    path: "/",
-    maxAge: REFRESH_MAX_AGE,
-  });
+  (await cookies()).set(CSRF_COOKIE, token, csrfCookieOptions);
   return token;
 }
 
@@ -77,6 +51,7 @@ export function verifyCsrf(headerValue: string | null, cookieValue: string | und
 export async function clearAuthCookies() {
   const store = await cookies();
   store.delete(ACCESS_COOKIE);
-  store.set(REFRESH_COOKIE, "", { path: "/api/auth/refresh", maxAge: 0 });
+  store.set(REFRESH_COOKIE, "", { path: "/", maxAge: 0 });
+  store.set(REFRESH_COOKIE, "", { path: LEGACY_REFRESH_COOKIE_PATH, maxAge: 0 });
   store.delete(CSRF_COOKIE);
 }

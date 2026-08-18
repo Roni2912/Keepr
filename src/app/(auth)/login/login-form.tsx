@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api-client";
 import type { PublicUser } from "@/lib/auth/user";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const toast = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +32,13 @@ export function LoginForm() {
 
     if (apiError) {
       setError(apiError.message);
-      toast(apiError.message, "error");
+      toast.error(apiError.message);
       setSubmitting(false);
       return;
     }
 
-    if (message) toast(message, "success");
-    router.push(searchParams.get("next") || "/dashboard");
+    if (message) toast.success(message);
+    router.push(safeRedirectPath(searchParams.get("next"), "/dashboard"));
     router.refresh();
   }
 
@@ -49,9 +50,7 @@ export function LoginForm() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-sm font-medium text-foreground">
-          Email
-        </label>
+        <Label htmlFor="email">Email</Label>
         <Input
           id="email"
           type="email"
@@ -63,9 +62,7 @@ export function LoginForm() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="password" className="text-sm font-medium text-foreground">
-          Password
-        </label>
+        <Label htmlFor="password">Password</Label>
         <PasswordInput
           id="password"
           autoComplete="current-password"
@@ -76,7 +73,7 @@ export function LoginForm() {
       </div>
 
       {error && (
-        <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
+        <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
       )}
 
       <Button type="submit" disabled={submitting} className="w-full">

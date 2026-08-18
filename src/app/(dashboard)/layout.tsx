@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
-import { SignOutButton } from "@/components/auth/SignOutButton";
+import { UserMenu } from "@/components/auth/UserMenu";
 import { getCurrentUser } from "@/lib/auth/current-user";
 
 export default async function DashboardLayout({
@@ -17,14 +18,11 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-8">
-        <Logo />
-        <div className="flex items-center gap-4">
-          <span className="hidden text-sm text-muted-foreground sm:inline">
-            {user.name ?? user.email}
-          </span>
-          <SignOutButton />
-        </div>
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-5 py-4 backdrop-blur-sm sm:px-8">
+        <Link href="/dashboard" className="transition-opacity hover:opacity-80">
+          <Logo />
+        </Link>
+        <UserMenu user={user} />
       </header>
       <main className="flex-1">{children}</main>
     </div>

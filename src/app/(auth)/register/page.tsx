@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api-client";
 import type { PublicUser } from "@/lib/auth/user";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const toast = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,12 +34,12 @@ export default function RegisterPage() {
     if (apiError) {
       setError(apiError.message);
       setFieldErrors(apiError.fields ?? {});
-      toast(apiError.message, "error");
+      toast.error(apiError.message);
       setSubmitting(false);
       return;
     }
 
-    if (message) toast(message, "success");
+    if (message) toast.success(message);
     router.push("/dashboard");
     router.refresh();
   }
@@ -52,9 +52,9 @@ export default function RegisterPage() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="name" className="text-sm font-medium text-foreground">
+        <Label htmlFor="name">
           Name <span className="text-muted-foreground">(optional)</span>
-        </label>
+        </Label>
         <Input
           id="name"
           type="text"
@@ -65,9 +65,7 @@ export default function RegisterPage() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-sm font-medium text-foreground">
-          Email
-        </label>
+        <Label htmlFor="email">Email</Label>
         <Input
           id="email"
           type="email"
@@ -80,9 +78,7 @@ export default function RegisterPage() {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="password" className="text-sm font-medium text-foreground">
-          Password
-        </label>
+        <Label htmlFor="password">Password</Label>
         <PasswordInput
           id="password"
           autoComplete="new-password"
@@ -94,7 +90,7 @@ export default function RegisterPage() {
       </div>
 
       {error && (
-        <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
+        <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
       )}
 
       <Button type="submit" disabled={submitting} className="w-full">

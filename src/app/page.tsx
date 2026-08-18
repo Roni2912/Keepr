@@ -1,5 +1,6 @@
 import { LogoMark } from "@/components/brand/Logo";
-import { ButtonLink } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth/current-user";
 
 const trustPoints = [
   "Bank-grade encryption",
@@ -7,7 +8,9 @@ const trustPoints = [
   "Share on your terms",
 ];
 
-export default function Home() {
+export default async function Home() {
+  const user = await getCurrentUser();
+
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       <header className="flex shrink-0 items-center justify-between px-5 py-4 sm:px-8">
@@ -18,12 +21,20 @@ export default function Home() {
           </span>
         </span>
         <nav className="flex items-center gap-2 sm:gap-4">
-          <ButtonLink href="/login" variant="ghost" size="md" className="h-9 px-4 text-sm">
-            Sign in
-          </ButtonLink>
-          <ButtonLink href="/register" variant="primary" size="md" className="h-9 px-4 text-sm">
-            Get started
-          </ButtonLink>
+          {user ? (
+            <ButtonLink href="/dashboard" size="sm" className="h-9 px-4">
+              Go to dashboard
+            </ButtonLink>
+          ) : (
+            <>
+              <ButtonLink href="/login" variant="ghost" size="sm" className="h-9 px-4">
+                Sign in
+              </ButtonLink>
+              <ButtonLink href="/register" size="sm" className="h-9 px-4">
+                Get started
+              </ButtonLink>
+            </>
+          )}
         </nav>
       </header>
 
@@ -40,14 +51,20 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
-          <ButtonLink href="/register" variant="primary" size="lg">
-            Get started - it&apos;s free
+        {user ? (
+          <ButtonLink href="/dashboard" size="lg">
+            Go to dashboard
           </ButtonLink>
-          <ButtonLink href="/login" variant="secondary" size="lg">
-            Sign in
-          </ButtonLink>
-        </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
+            <ButtonLink href="/register" size="lg">
+              Get started - it&apos;s free
+            </ButtonLink>
+            <ButtonLink href="/login" variant="secondary" size="lg">
+              Sign in
+            </ButtonLink>
+          </div>
+        )}
 
         <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground sm:text-sm">
           {trustPoints.map((point) => (
@@ -59,19 +76,8 @@ export default function Home() {
         </ul>
       </main>
 
-      <footer className="flex shrink-0 flex-col items-center justify-between gap-1 border-t border-border bg-secondary/40 px-5 py-3 text-xs text-muted-foreground sm:flex-row sm:px-8">
+      <footer className="flex shrink-0 items-center justify-center border-t border-border bg-secondary/40 px-5 py-3 text-xs text-muted-foreground sm:px-8">
         <span>© {new Date().getFullYear()} Keepr</span>
-        <nav className="flex items-center gap-4">
-          <a href="/privacy" className="hover:text-foreground">
-            Privacy
-          </a>
-          <a href="/terms" className="hover:text-foreground">
-            Terms
-          </a>
-          <a href="/help" className="hover:text-foreground">
-            Help
-          </a>
-        </nav>
       </footer>
     </div>
   );
