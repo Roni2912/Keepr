@@ -3,7 +3,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 
 const trustPoints = [
-  "Bank-grade encryption",
+  "Encrypted in transit and at rest",
   "Private by default",
   "Share on your terms",
 ];
@@ -12,7 +12,11 @@ export default async function Home() {
   const user = await getCurrentUser();
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
+    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_55%_at_50%_35%,color-mix(in_oklch,var(--color-primary)_9%,transparent),transparent_70%)]"
+      />
       <header className="flex shrink-0 items-center justify-between px-5 py-4 sm:px-8">
         <span className="inline-flex items-center gap-2">
           <LogoMark className="h-6 w-6" />
