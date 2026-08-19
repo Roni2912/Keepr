@@ -4,6 +4,7 @@ import { AnimatePresence } from "framer-motion";
 import { LayoutGrid, List, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FileCard } from "@/components/files/FileCard";
+import { PreviewDialog } from "@/components/files/PreviewDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -59,7 +60,14 @@ export function FileExplorer({
   const [view, setView] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [previewFile, setPreviewFile] = useState<PublicFileWithPreview | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const isFirstRun = useRef(true);
+
+  function handlePreview(file: PublicFileWithPreview) {
+    setPreviewFile(file);
+    setPreviewOpen(true);
+  }
 
   const { items: uploadItems, enqueue, cancel, dismiss } = useUploadQueue((uploaded) => {
     setFiles((current) => [uploaded, ...current]);
@@ -227,6 +235,7 @@ export function FileExplorer({
                   view={view}
                   onUpdate={handleUpdate}
                   onDelete={handleDelete}
+                  onPreview={handlePreview}
                 />
               ))}
             </AnimatePresence>
@@ -242,6 +251,14 @@ export function FileExplorer({
             </Button>
           )}
         </>
+      )}
+
+      {previewFile && (
+        <PreviewDialog
+          file={previewFile}
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+        />
       )}
     </div>
   );

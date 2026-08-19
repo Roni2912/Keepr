@@ -1,4 +1,5 @@
 import { FileIcon } from "@/components/files/FileIcon";
+import { cn } from "@/lib/utils";
 
 function Unavailable({ mimeType }: { mimeType: string }) {
   return (
@@ -13,12 +14,18 @@ export function FilePreviewContent({
   mimeType,
   previewUrl,
   name,
+  fullscreen = false,
 }: {
   mimeType: string;
   previewUrl: string | null;
   name: string;
+  fullscreen?: boolean;
 }) {
   if (!previewUrl) return <Unavailable mimeType={mimeType} />;
+
+  const maxHeight = fullscreen ? "max-h-screen" : "max-h-[85vh]";
+  const height = fullscreen ? "h-screen" : "h-[85vh]";
+  const radius = fullscreen ? "" : "rounded-2xl";
 
   if (mimeType.startsWith("image/")) {
     // Presigned, expiring, dynamic URLs aren't a fit for next/image's
@@ -28,13 +35,19 @@ export function FilePreviewContent({
       <img
         src={previewUrl}
         alt={name}
-        className="max-h-[85vh] w-full rounded-2xl object-contain"
+        className={cn(maxHeight, "w-full min-w-0 max-w-full object-contain", radius)}
       />
     );
   }
 
   if (mimeType.startsWith("video/")) {
-    return <video src={previewUrl} controls className="max-h-[85vh] w-full rounded-2xl" />;
+    return (
+      <video
+        src={previewUrl}
+        controls
+        className={cn(maxHeight, "w-full min-w-0 max-w-full", radius)}
+      />
+    );
   }
 
   if (mimeType.startsWith("audio/")) {
@@ -46,7 +59,7 @@ export function FilePreviewContent({
       <iframe
         src={previewUrl}
         title={name}
-        className="h-[85vh] w-full rounded-2xl border border-border"
+        className={cn(height, "w-full min-w-0 max-w-full border border-border", radius)}
       />
     );
   }

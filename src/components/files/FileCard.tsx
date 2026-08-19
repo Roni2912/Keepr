@@ -24,7 +24,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FileIcon } from "@/components/files/FileIcon";
-import { PreviewDialog } from "@/components/files/PreviewDialog";
 import { ShareDialog } from "@/components/files/ShareDialog";
 import { apiFetch } from "@/lib/api-client";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
@@ -36,15 +35,16 @@ export function FileCard({
   view,
   onUpdate,
   onDelete,
+  onPreview,
 }: {
   file: PublicFileWithPreview;
   view: "grid" | "list";
   onUpdate: (file: PublicFileWithPreview) => void;
   onDelete: (id: string) => void;
+  onPreview: (file: PublicFileWithPreview) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(file.name);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -104,11 +104,11 @@ export function FileCard({
   const thumbnail = (
     <button
       type="button"
-      onClick={() => setPreviewOpen(true)}
+      onClick={() => onPreview(file)}
       aria-label={`Preview ${file.name}`}
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-secondary",
-        view === "grid" ? "h-28 w-full" : "h-10 w-10",
+        "flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-secondary",
+        view === "grid" ? "h-64 w-full" : "h-10 w-10",
       )}
     >
       {isImage && file.previewUrl ? (
@@ -120,7 +120,7 @@ export function FileCard({
           loading="lazy"
         />
       ) : (
-        <FileIcon mimeType={file.mimeType} className={view === "grid" ? "h-9 w-9" : "h-5 w-5"} />
+        <FileIcon mimeType={file.mimeType} className={view === "grid" ? "h-12 w-12" : "h-5 w-5"} />
       )}
     </button>
   );
@@ -158,7 +158,6 @@ export function FileCard({
 
   const dialogs = (
     <>
-      <PreviewDialog file={file} open={previewOpen} onClose={() => setPreviewOpen(false)} />
       <ShareDialog
         file={file}
         open={shareOpen}
