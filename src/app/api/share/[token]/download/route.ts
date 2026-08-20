@@ -11,7 +11,7 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
       const { token } = await context.params;
       const file = await db.file.findUnique({ where: { shareToken: token } });
 
-      if (!file || file.visibility !== "PUBLIC" || file.status !== "UPLOADED") {
+      if (!file || file.visibility !== "PUBLIC" || file.status !== "UPLOADED" || file.deletedAt) {
         throw new NotFoundError("This link is invalid or has expired");
       }
 

@@ -15,7 +15,7 @@ export default async function SharePage({
   const { token } = await params;
   const file = await db.file.findUnique({ where: { shareToken: token } });
 
-  if (!file || file.visibility !== "PUBLIC" || file.status !== "UPLOADED") {
+  if (!file || file.visibility !== "PUBLIC" || file.status !== "UPLOADED" || file.deletedAt) {
     notFound();
   }
 

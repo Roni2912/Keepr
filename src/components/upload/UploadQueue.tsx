@@ -35,7 +35,10 @@ const STAGE_ORDER: Record<UploadStage | "done" | "error", number> = {
   error: 3,
 };
 
-export function useUploadQueue(onComplete: (file: PublicFileWithPreview) => void) {
+export function useUploadQueue(
+  onComplete: (file: PublicFileWithPreview) => void,
+  folderId?: string,
+) {
   const [items, setItems] = useState<QueueItem[]>([]);
 
   const update = useCallback((id: string, patch: Partial<QueueItem>) => {
@@ -69,6 +72,7 @@ export function useUploadQueue(onComplete: (file: PublicFileWithPreview) => void
           file,
           (stage, percent) => update(id, { stage, percent: percent ?? 0 }),
           controller.signal,
+          folderId,
         )
           .then((uploaded) => {
             update(id, { stage: "done", percent: 100 });
@@ -85,7 +89,7 @@ export function useUploadQueue(onComplete: (file: PublicFileWithPreview) => void
           });
       }
     },
-    [onComplete, update],
+    [onComplete, update, folderId],
   );
 
   const cancel = useCallback((id: string) => {

@@ -12,6 +12,7 @@ export async function uploadFile(
   file: File,
   onStage: (stage: UploadStage, percent?: number) => void,
   signal?: AbortSignal,
+  folderId?: string,
 ): Promise<PublicFileWithPreview> {
   onStage("presigning");
   const presign = await apiFetch<{ fileId: string; uploadUrl: string }>("/api/files/presign", {
@@ -20,6 +21,7 @@ export async function uploadFile(
       filename: file.name,
       mimeType: file.type || "application/octet-stream",
       size: file.size,
+      folderId: folderId ?? undefined,
     }),
   });
   if (presign.error) throw new UploadError(presign.error.message);

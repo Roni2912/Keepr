@@ -48,6 +48,7 @@ export const presignSchema = z
     filename: z.string().min(1).max(255),
     mimeType: z.string().min(1).max(255),
     size: z.number().int().positive().max(MAX_FILE_SIZE_BYTES),
+    folderId: z.string().nullable().optional(),
   })
   .refine((value) => !isDangerousFile(value.filename, value.mimeType), {
     message: "This file type is not allowed",
@@ -55,7 +56,8 @@ export const presignSchema = z
   });
 
 export const renameSchema = z.object({
-  name: z.string().min(1).max(255).transform(sanitizeFilename),
+  name: z.string().min(1).max(255).transform(sanitizeFilename).optional(),
+  folderId: z.string().nullable().optional(),
 });
 
 export const visibilitySchema = z.object({
@@ -67,4 +69,14 @@ export const listFilesSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
   q: z.string().max(255).optional(),
   sort: z.enum(["name", "date", "size"]).default("date"),
+  scope: z.enum(["active", "shared", "trash"]).default("active"),
+  folderId: z.string().optional(),
+});
+
+export const createFolderSchema = z.object({
+  name: z.string().min(1).max(255).transform(sanitizeFilename),
+});
+
+export const renameFolderSchema = z.object({
+  name: z.string().min(1).max(255).transform(sanitizeFilename),
 });

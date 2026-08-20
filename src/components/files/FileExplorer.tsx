@@ -1,13 +1,16 @@
 "use client";
 
 import { AnimatePresence } from "framer-motion";
-import { LayoutGrid, List, Search } from "lucide-react";
+import { ChevronRight, FolderPlus, LayoutGrid, List, Search } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FileCard } from "@/components/files/FileCard";
+import { FolderCard } from "@/components/files/FolderCard";
+import { NewFolderDialog } from "@/components/files/NewFolderDialog";
 import { PreviewDialog } from "@/components/files/PreviewDialog";
+import { useStats } from "@/components/dashboard/StatsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -19,11 +22,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FileDropzone } from "@/components/upload/FileDropzone";
 import { UploadQueueList, useUploadQueue } from "@/components/upload/UploadQueue";
 import { apiFetch } from "@/lib/api-client";
-import { formatBytes } from "@/lib/format";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
+import type { PublicFolder } from "@/lib/files/public-folder";
+import type { FileStats } from "@/lib/files/stats";
 import { cn } from "@/lib/utils";
 
 type Sort = "date" | "name" | "size";
+type Mode = "active" | "shared" | "trash";
 
 const SORT_LABELS: Record<Sort, string> = {
   date: "Newest first",
@@ -31,10 +36,19 @@ const SORT_LABELS: Record<Sort, string> = {
   size: "Largest first",
 };
 
-export type FileStats = {
-  fileCount: number;
-  storageUsedBytes: number;
-  storageQuotaBytes: number;
+const PAGE_TITLE: Record<Mode, string> = {
+  active: "My Files",
+  shared: "Shared",
+  trash: "Trash",
+};
+
+const EMPTY_COPY: Record<Mode, { title: string; hint?: string }> = {
+  active: {
+    title: "No files yet",
+    hint: "Drag a file into the box above to upload your first one.",
+  },
+  shared: { title: "Nothing shared yet", hint: "Files you make public will show up here." },
+  trash: { title: "Trash is empty", hint: "Deleted files and folders show up here." },
 };
 
 type ListResponse = {
@@ -44,25 +58,44 @@ type ListResponse = {
 };
 
 export function FileExplorer({
+  mode = "active",
+  folderId,
+  folderName,
+  initialFolders,
   initialFiles,
   initialNextCursor,
   initialStats,
 }: {
+  mode?: Mode;
+  folderId?: string;
+  folderName?: string;
+  initialFolders?: PublicFolder[];
   initialFiles: PublicFileWithPreview[];
   initialNextCursor: string | null;
   initialStats: FileStats;
 }) {
   const [files, setFiles] = useState(initialFiles);
+  const [folders, setFolders] = useState(initialFolders ?? []);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
-  const [stats, setStats] = useState(initialStats);
+  const { setStats } = useStats();
+  // Each page fetches its own fresh stats server-side; resync the shared
+  // sidebar total whenever this component mounts with a new snapshot.
+  useEffect(() => {
+    setStats(initialStats);
+  }, [initialStats, setStats]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("date");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<PublicFileWithPreview | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const isFirstRun = useRef(true);
+
+  const showFolders = mode === "active" ? !folderId : mode === "trash";
+  const showDropzone = mode === "active";
+  const showNewFolder = mode === "active" && !folderId;
 
   function handlePreview(file: PublicFileWithPreview) {
     setPreviewFile(file);
@@ -76,7 +109,7 @@ export function FileExplorer({
       fileCount: current.fileCount + 1,
       storageUsedBytes: current.storageUsedBytes + uploaded.sizeBytes,
     }));
-  });
+  }, folderId);
 
   useEffect(() => {
     if (isFirstRun.current) {
@@ -85,8 +118,9 @@ export function FileExplorer({
     }
     const timeout = setTimeout(async () => {
       setLoading(true);
-      const params = new URLSearchParams({ sort });
+      const params = new URLSearchParams({ sort, scope: mode });
       if (query) params.set("q", query);
+      if (mode === "active" && folderId) params.set("folderId", folderId);
       const { data } = await apiFetch<ListResponse>(`/api/files?${params}`);
       if (data) {
         setFiles(data.files);
@@ -96,13 +130,14 @@ export function FileExplorer({
       setLoading(false);
     }, 300);
     return () => clearTimeout(timeout);
-  }, [query, sort]);
+  }, [query, sort, mode, folderId, setStats]);
 
   async function loadMore() {
     if (!nextCursor) return;
     setLoadingMore(true);
-    const params = new URLSearchParams({ sort, cursor: nextCursor });
+    const params = new URLSearchParams({ sort, scope: mode, cursor: nextCursor });
     if (query) params.set("q", query);
+    if (mode === "active" && folderId) params.set("folderId", folderId);
     const { data } = await apiFetch<ListResponse>(`/api/files?${params}`);
     if (data) {
       setFiles((current) => [...current, ...data.files]);
@@ -112,10 +147,26 @@ export function FileExplorer({
   }
 
   function handleUpdate(updated: PublicFileWithPreview) {
-    setFiles((current) => current.map((file) => (file.id === updated.id ? updated : file)));
+    // Moving a file elsewhere (or off shared status) drops it from this view.
+    const stillBelongs =
+      mode === "trash"
+        ? Boolean(updated.deletedAt)
+        : mode === "shared"
+          ? updated.visibility === "PUBLIC" && !updated.deletedAt
+          : (updated.folderId ?? undefined) === folderId && !updated.deletedAt;
+
+    setFiles((current) =>
+      stillBelongs
+        ? current.map((file) => (file.id === updated.id ? updated : file))
+        : current.filter((file) => file.id !== updated.id),
+    );
   }
 
-  function handleDelete(id: string) {
+  function handleRemove(id: string) {
+    setFiles((current) => current.filter((file) => file.id !== id));
+  }
+
+  function handlePurge(id: string) {
     const removed = files.find((file) => file.id === id);
     setFiles((current) => current.filter((file) => file.id !== id));
     if (removed) {
@@ -127,25 +178,53 @@ export function FileExplorer({
     }
   }
 
-  // Floor to a visible sliver so near-zero usage doesn't look like an empty/broken bar.
-  const usagePercent =
-    stats.storageUsedBytes > 0
-      ? Math.max(2, Math.min(100, Math.round((stats.storageUsedBytes / stats.storageQuotaBytes) * 100)))
-      : 0;
+  function handleFolderCreated(folder: PublicFolder) {
+    setFolders((current) => [...current, folder].sort((a, b) => a.name.localeCompare(b.name)));
+  }
+
+  function handleFolderUpdate(updated: PublicFolder) {
+    setFolders((current) =>
+      current.map((folder) => (folder.id === updated.id ? updated : folder)),
+    );
+  }
+
+  function handleFolderRemove(id: string, opts?: { purge?: boolean }) {
+    setFolders((current) => current.filter((folder) => folder.id !== id));
+    setFiles((current) => current.filter((file) => file.folderId !== id));
+    if (opts?.purge) {
+      const purgedFiles = files.filter((file) => file.folderId === id);
+      const bytes = purgedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+      setStats((current) => ({
+        ...current,
+        fileCount: Math.max(0, current.fileCount - purgedFiles.length),
+        storageUsedBytes: Math.max(0, current.storageUsedBytes - bytes),
+      }));
+    }
+  }
+
+  const hasFoldersSection = showFolders && folders.length > 0;
+  const isEmpty = files.length === 0 && !hasFoldersSection;
+  const emptyCopy = EMPTY_COPY[mode];
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-8">
-      <FileDropzone onFiles={enqueue} />
-      <UploadQueueList items={uploadItems} onCancel={cancel} onDismiss={dismiss} />
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6">
+      {mode === "active" && folderId ? (
+        <div className="flex min-w-0 items-center gap-2 text-2xl font-semibold text-foreground">
+          <Link
+            href="/dashboard"
+            className="shrink-0 text-muted-foreground hover:text-foreground hover:underline"
+          >
+            My Files
+          </Link>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{folderName}</span>
+        </div>
+      ) : (
+        <h1 className="text-2xl font-semibold text-foreground">{PAGE_TITLE[mode]}</h1>
+      )}
 
-      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-foreground">
-          <span className="font-medium">{stats.fileCount}</span>{" "}
-          {stats.fileCount === 1 ? "file" : "files"} &middot;{" "}
-          {formatBytes(stats.storageUsedBytes)} of {formatBytes(stats.storageQuotaBytes)} used
-        </p>
-        <Progress value={usagePercent} className="w-full sm:w-40" />
-      </div>
+      {showDropzone && <FileDropzone onFiles={enqueue} />}
+      <UploadQueueList items={uploadItems} onCancel={cancel} onDismiss={dismiss} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-xs">
@@ -159,7 +238,17 @@ export function FileExplorer({
           />
         </div>
         <div className="flex items-center gap-2">
-          <Select value={sort} onValueChange={(value) => setSort(value as Sort)}>
+          {showNewFolder && (
+            <Button variant="outline" onClick={() => setNewFolderOpen(true)}>
+              <FolderPlus className="h-4 w-4" />
+              New folder
+            </Button>
+          )}
+          <Select
+            value={sort}
+            onValueChange={(value) => setSort(value as Sort)}
+            items={SORT_LABELS}
+          >
             <SelectTrigger className="h-10 rounded-xl">
               <SelectValue />
             </SelectTrigger>
@@ -198,7 +287,7 @@ export function FileExplorer({
         <div
           className={cn(
             "gap-3",
-            view === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "flex flex-col",
+            view === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "flex flex-col",
           )}
         >
           {Array.from({ length: view === "grid" ? 6 : 4 }).map((_, index) => (
@@ -208,38 +297,70 @@ export function FileExplorer({
             />
           ))}
         </div>
-      ) : files.length === 0 ? (
+      ) : isEmpty ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border py-16 text-center">
           <p className="text-sm font-medium text-foreground">
-            {query ? "No files match your search" : "No files yet"}
+            {query ? "No files match your search" : emptyCopy.title}
           </p>
-          {!query && (
-            <p className="text-sm text-muted-foreground">
-              Drag a file into the box above to upload your first one.
-            </p>
+          {!query && emptyCopy.hint && (
+            <p className="text-sm text-muted-foreground">{emptyCopy.hint}</p>
           )}
         </div>
       ) : (
         <>
-          <div
-            className={cn(
-              "gap-3",
-              view === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "flex flex-col",
-            )}
-          >
-            <AnimatePresence initial={false}>
-              {files.map((file) => (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                  view={view}
-                  onUpdate={handleUpdate}
-                  onDelete={handleDelete}
-                  onPreview={handlePreview}
-                />
-              ))}
-            </AnimatePresence>
-          </div>
+          {hasFoldersSection && (
+            <div className="flex flex-col gap-3">
+              <h2 className="text-xs font-semibold tracking-wide text-foreground uppercase">
+                Folders
+              </h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                <AnimatePresence initial={false}>
+                  {folders.map((folder) => (
+                    <FolderCard
+                      key={folder.id}
+                      folder={folder}
+                      mode={mode === "trash" ? "trash" : "active"}
+                      onUpdate={handleFolderUpdate}
+                      onRemove={handleFolderRemove}
+                    />
+                  ))}
+                </AnimatePresence>
+              </div>
+            </div>
+          )}
+
+          {files.length > 0 && (
+            <div className="flex flex-col gap-3">
+              {hasFoldersSection && (
+                <h2 className="text-xs font-semibold tracking-wide text-foreground uppercase">
+                  Files
+                </h2>
+              )}
+              <div
+                className={cn(
+                  "gap-3",
+                  view === "grid"
+                    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                    : "flex flex-col",
+                )}
+              >
+                <AnimatePresence initial={false}>
+                  {files.map((file) => (
+                    <FileCard
+                      key={file.id}
+                      file={file}
+                      view={view}
+                      mode={mode}
+                      onUpdate={handleUpdate}
+                      onRemove={handleRemove}
+                      onPurge={handlePurge}
+                      onPreview={handlePreview}
+                    />
+                  ))}
+                </AnimatePresence>
+              </div>
+            </div>
+          )}
           {nextCursor && (
             <Button
               variant="secondary"
@@ -258,6 +379,14 @@ export function FileExplorer({
           file={previewFile}
           open={previewOpen}
           onClose={() => setPreviewOpen(false)}
+        />
+      )}
+
+      {showNewFolder && (
+        <NewFolderDialog
+          open={newFolderOpen}
+          onClose={() => setNewFolderOpen(false)}
+          onCreated={handleFolderCreated}
         />
       )}
     </div>

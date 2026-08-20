@@ -4,6 +4,7 @@ import { requireCsrf } from "@/lib/auth/require-csrf";
 import { requireUser } from "@/lib/auth/require-user";
 import { db } from "@/lib/db";
 import { ForbiddenError, RateLimitError } from "@/lib/errors";
+import { getOwnedFolder } from "@/lib/files/get-owned-folder";
 import { hasQuotaFor } from "@/lib/files/quota";
 import { requestMeta } from "@/lib/http";
 import { withRequestLogging } from "@/lib/logger";
@@ -33,6 +34,10 @@ export async function POST(request: Request) {
 
       const body = presignSchema.parse(await request.json());
 
+      if (body.folderId) {
+        await getOwnedFolder(body.folderId, user.id);
+      }
+
       const withinQuota = await hasQuotaFor(user.id, body.size);
       if (!withinQuota) {
         throw new ForbiddenError("Storage quota exceeded");
@@ -46,6 +51,7 @@ export async function POST(request: Request) {
         data: {
           id: fileId,
           ownerId: user.id,
+          folderId: body.folderId ?? null,
           originalName,
           storageKey,
           mimeType: body.mimeType,

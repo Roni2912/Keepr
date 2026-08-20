@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Download, MoreVertical, Share2, Trash2 } from "lucide-react";
+import { Download, FolderInput, MoreVertical, RotateCcw, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FileIcon } from "@/components/files/FileIcon";
+import { MoveToFolderDialog } from "@/components/files/MoveToFolderDialog";
 import { ShareDialog } from "@/components/files/ShareDialog";
 import { apiFetch } from "@/lib/api-client";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
@@ -33,21 +34,26 @@ import { cn } from "@/lib/utils";
 export function FileCard({
   file,
   view,
+  mode = "active",
   onUpdate,
-  onDelete,
+  onRemove,
+  onPurge,
   onPreview,
 }: {
   file: PublicFileWithPreview;
   view: "grid" | "list";
+  mode?: "active" | "shared" | "trash";
   onUpdate: (file: PublicFileWithPreview) => void;
-  onDelete: (id: string) => void;
+  onRemove: (id: string) => void;
+  onPurge: (id: string) => void;
   onPreview: (file: PublicFileWithPreview) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(file.name);
   const [shareOpen, setShareOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function submitRename() {
     setRenaming(false);
@@ -67,37 +73,71 @@ export function FileCard({
     if (data) onUpdate(data.file);
   }
 
-  async function handleDelete() {
-    setDeleting(true);
+  async function handleTrash() {
+    setBusy(true);
     const { error, message } = await apiFetch(`/api/files/${file.id}`, { method: "DELETE" });
-    setDeleting(false);
+    setBusy(false);
     setConfirmOpen(false);
     if (error) {
       toast.error(error.message);
       return;
     }
     if (message) toast.success(message);
-    onDelete(file.id);
+    onRemove(file.id);
   }
 
-  const nameField = renaming ? (
-    <input
-      autoFocus
-      value={name}
-      onChange={(event) => setName(event.target.value)}
-      onBlur={submitRename}
-      onKeyDown={(event) => event.key === "Enter" && submitRename()}
-      className="h-7 w-full rounded-lg border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    />
-  ) : (
-    <button
-      type="button"
-      onClick={() => setRenaming(true)}
-      className="block w-full truncate text-left text-sm font-medium text-foreground hover:underline"
-    >
-      {file.name}
-    </button>
-  );
+  async function handleRestore() {
+    setBusy(true);
+    const { error, message } = await apiFetch(`/api/files/${file.id}/restore`, {
+      method: "POST",
+    });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (message) toast.success(message);
+    onRemove(file.id);
+  }
+
+  async function handlePermanentDelete() {
+    setBusy(true);
+    const { error, message } = await apiFetch(`/api/files/${file.id}/permanent`, {
+      method: "DELETE",
+    });
+    setBusy(false);
+    setConfirmOpen(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (message) toast.success(message);
+    onPurge(file.id);
+  }
+
+  const nameField =
+    mode !== "trash" && renaming ? (
+      <input
+        autoFocus
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onBlur={submitRename}
+        onKeyDown={(event) => event.key === "Enter" && submitRename()}
+        className="h-7 w-full rounded-lg border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    ) : mode !== "trash" ? (
+      <button
+        type="button"
+        onClick={() => setRenaming(true)}
+        className="block w-full truncate text-left text-sm font-medium text-foreground hover:underline"
+      >
+        {file.name}
+      </button>
+    ) : (
+      <span className="block w-full truncate text-left text-sm font-medium text-foreground">
+        {file.name}
+      </span>
+    );
 
   const isImage = file.mimeType.startsWith("image/");
 
@@ -125,61 +165,103 @@ export function FileCard({
     </button>
   );
 
-  const actionsMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="File actions"
-            className="text-muted-foreground"
-          />
-        }
-      >
-        <MoreVertical className="h-4 w-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem render={<a href={`/api/files/${file.id}/download`} />}>
-          <Download className="h-4 w-4" />
-          Download
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setShareOpen(true)}>
-          <Share2 className="h-4 w-4" />
-          Share
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
-          <Trash2 className="h-4 w-4" />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const actionsMenu =
+    mode === "trash" ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="File actions"
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <MoreVertical className="h-4 w-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={handleRestore}>
+            <RotateCcw className="h-4 w-4" />
+            Restore
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
+            <Trash2 className="h-4 w-4" />
+            Delete forever
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="File actions"
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <MoreVertical className="h-4 w-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem render={<a href={`/api/files/${file.id}/download`} />}>
+            <Download className="h-4 w-4" />
+            Download
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setShareOpen(true)}>
+            <Share2 className="h-4 w-4" />
+            Share
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setMoveOpen(true)}>
+            <FolderInput className="h-4 w-4" />
+            Move to folder
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
 
   const dialogs = (
     <>
-      <ShareDialog
-        file={file}
-        open={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onUpdate={onUpdate}
-      />
+      {mode !== "trash" && (
+        <>
+          <ShareDialog
+            file={file}
+            open={shareOpen}
+            onClose={() => setShareOpen(false)}
+            onUpdate={onUpdate}
+          />
+          <MoveToFolderDialog
+            file={file}
+            open={moveOpen}
+            onClose={() => setMoveOpen(false)}
+            onUpdate={onUpdate}
+          />
+        </>
+      )}
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete file?</AlertDialogTitle>
+            <AlertDialogTitle>{mode === "trash" ? "Delete forever?" : "Delete file?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{file.name}&quot; will be permanently deleted. This can&apos;t be undone.
+              {mode === "trash"
+                ? `"${file.name}" will be permanently deleted. This can't be undone.`
+                : `"${file.name}" will be moved to trash.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={deleting}
-              onClick={handleDelete}
+              disabled={busy}
+              onClick={mode === "trash" ? handlePermanentDelete : handleTrash}
               className="bg-danger text-danger-foreground hover:bg-danger/90"
             >
-              Delete
+              {mode === "trash" ? "Delete forever" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

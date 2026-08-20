@@ -13,7 +13,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       const { id } = await context.params;
       const file = await getOwnedFile(id, user.id);
 
-      if (file.status !== "UPLOADED") {
+      if (file.status !== "UPLOADED" || file.deletedAt) {
         throw new NotFoundError("File not found");
       }
 

@@ -2,7 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
 import { UserMenu } from "@/components/auth/UserMenu";
+import { Sidebar } from "@/components/dashboard/Sidebar";
+import { StatsProvider } from "@/components/dashboard/StatsContext";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { getFileStats } from "@/lib/files/stats";
 
 export default async function DashboardLayout({
   children,
@@ -16,15 +19,26 @@ export default async function DashboardLayout({
   // (and their session) still actually exists.
   if (!user) redirect("/login");
 
+  const initialStats = await getFileStats(user.id);
+
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-5 py-4 backdrop-blur-sm sm:px-8">
-        <Link href="/dashboard" className="transition-opacity hover:opacity-80">
-          <Logo />
-        </Link>
-        <UserMenu user={user} />
-      </header>
-      <main className="flex-1">{children}</main>
-    </div>
+    <StatsProvider initialStats={initialStats}>
+      <div className="flex h-dvh flex-col overflow-hidden bg-secondary/40">
+        <header className="flex shrink-0 items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
+          <Link href="/dashboard" className="transition-opacity hover:opacity-80">
+            <Logo />
+          </Link>
+          <UserMenu user={user} />
+        </header>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-2 pb-2 sm:flex-row sm:gap-3 sm:px-4 sm:pb-4">
+          <Sidebar />
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg bg-background shadow-sm ring-1 ring-foreground/10">
+            <div className="dashboard-scroll h-full overflow-y-auto overflow-x-hidden">
+              {children}
+            </div>
+          </main>
+        </div>
+      </div>
+    </StatsProvider>
   );
 }
