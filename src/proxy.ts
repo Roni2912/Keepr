@@ -9,8 +9,10 @@ import {
 import { verifyAccessToken } from "@/lib/auth/jwt";
 import { rotateSession } from "@/lib/auth/rotate-session";
 
-// Guards /dashboard before it renders. Expired access token + valid refresh
-// token silently rotates the session instead of bouncing to /login.
+// Runs on every page that cares about auth state. Expired access token +
+// valid refresh token silently rotates the session instead of showing the
+// visitor as logged out; only /dashboard forces a redirect when there's no
+// valid session at all.
 export async function proxy(request: NextRequest) {
   const accessToken = request.cookies.get(ACCESS_COOKIE_NAME)?.value;
   const accessPayload = accessToken ? await verifyAccessToken(accessToken) : null;
@@ -39,6 +41,14 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  // No valid session. /dashboard is protected, so bounce to /login. Public
+  // pages (landing, login, register) just render as logged-out - they don't
+  // require a session, and forcing a redirect here would break anonymous
+  // visitors landing on "/".
+  if (!request.nextUrl.pathname.startsWith("/dashboard")) {
+    return NextResponse.next();
+  }
+
   const loginUrl = new URL("/login", request.url);
   loginUrl.searchParams.set("next", request.nextUrl.pathname);
   return NextResponse.redirect(loginUrl);
@@ -57,5 +67,5 @@ function withUpdatedCookieHeader(request: NextRequest, updates: Record<string, s
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/", "/dashboard/:path*", "/login", "/register"],
 };
