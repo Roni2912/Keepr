@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api-client";
+import { apiMutate } from "@/lib/api-client";
 import type { PublicFolder } from "@/lib/files/public-folder";
 
 export function NewFolderDialog({
@@ -30,19 +30,25 @@ export function NewFolderDialog({
   async function submit() {
     if (!name.trim()) return;
     setSubmitting(true);
-    const { data, error, message } = await apiFetch<{ folder: PublicFolder }>("/api/folders", {
+    const promise = apiMutate<{ folder: PublicFolder }>("/api/folders", {
       method: "POST",
       body: JSON.stringify({ name }),
     });
-    setSubmitting(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    toast.promise(promise, {
+      loading: "Creating folder...",
+      success: (res) => res.message ?? "Folder created",
+      error: (err: Error) => err.message,
+    });
+    try {
+      const { data } = await promise;
+      onCreated(data.folder);
+      setName("");
+      onClose();
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setSubmitting(false);
     }
-    if (data) onCreated(data.folder);
-    if (message) toast.success(message);
-    setName("");
-    onClose();
   }
 
   return (
@@ -72,7 +78,7 @@ export function NewFolderDialog({
             Cancel
           </Button>
           <Button disabled={submitting || !name.trim()} onClick={submit}>
-            Create
+            {submitting ? "Creating..." : "Create"}
           </Button>
         </DialogFooter>
       </DialogContent>

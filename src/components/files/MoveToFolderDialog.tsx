@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, apiMutate } from "@/lib/api-client";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
 import type { PublicFolder } from "@/lib/files/public-folder";
 
@@ -61,18 +61,24 @@ export function MoveToFolderDialog({
   async function submit() {
     setSubmitting(true);
     const folderId = value === ROOT_VALUE ? null : value;
-    const { data, error, message } = await apiFetch<{ file: PublicFileWithPreview }>(
-      `/api/files/${file.id}`,
-      { method: "PATCH", body: JSON.stringify({ folderId }) },
-    );
-    setSubmitting(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    const promise = apiMutate<{ file: PublicFileWithPreview }>(`/api/files/${file.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ folderId }),
+    });
+    toast.promise(promise, {
+      loading: "Moving...",
+      success: (res) => res.message ?? "Moved",
+      error: (err: Error) => err.message,
+    });
+    try {
+      const { data } = await promise;
+      onUpdate(data.file);
+      onClose();
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setSubmitting(false);
     }
-    if (data) onUpdate(data.file);
-    if (message) toast.success(message);
-    onClose();
   }
 
   return (
@@ -104,7 +110,7 @@ export function MoveToFolderDialog({
             Cancel
           </Button>
           <Button disabled={submitting} onClick={submit}>
-            Move
+            {submitting ? "Moving..." : "Move"}
           </Button>
         </DialogFooter>
       </DialogContent>

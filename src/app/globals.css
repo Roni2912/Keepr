@@ -172,10 +172,39 @@ body {
   border-color: var(--color-border);
 }
 
+/*
+ * Scoped escape hatch for the file/folder card kebab triggers - the global
+ * `* { border-color }` reset above is unlayered CSS, so it beats Tailwind's
+ * `border-transparent` utility (which lives in @layer utilities) regardless
+ * of specificity. A plain, unlayered class selector has higher specificity
+ * than the universal selector, so this wins without touching the app-wide
+ * default.
+ */
+.card-action-trigger {
+  border-color: transparent;
+}
+
 @layer base {
   * {
     @apply outline-ring/50;
   }
+}
+
+/*
+ * sonner keeps the loading spinner mounted (fading it out) when a
+ * toast.promise() resolves, while the success/error icon is a separate
+ * element added in normal flex flow - the spinner is absolutely centered
+ * but the new icon isn't, so the swap reads as the icon jumping position.
+ * Force every toast icon onto the same centered spot.
+ */
+.cn-toast [data-icon] {
+  position: relative;
+}
+
+.cn-toast [data-icon] > svg {
+  position: absolute;
+  inset: 0;
+  margin: 0;
 }
 
 /*

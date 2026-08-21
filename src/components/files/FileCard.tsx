@@ -26,7 +26,7 @@ import {
 import { FileIcon } from "@/components/files/FileIcon";
 import { MoveToFolderDialog } from "@/components/files/MoveToFolderDialog";
 import { ShareDialog } from "@/components/files/ShareDialog";
-import { apiFetch } from "@/lib/api-client";
+import { apiMutate } from "@/lib/api-client";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ export function FileCard({
   view: "grid" | "list";
   mode?: "active" | "shared" | "trash";
   onUpdate: (file: PublicFileWithPreview) => void;
-  onRemove: (id: string) => void;
+  onRemove: (id: string, action: "trash" | "restore") => void;
   onPurge: (id: string) => void;
   onPreview: (file: PublicFileWithPreview) => void;
 }) {
@@ -61,58 +61,74 @@ export function FileCard({
       setName(file.name);
       return;
     }
-    const { data, error } = await apiFetch<{ file: PublicFileWithPreview }>(
-      `/api/files/${file.id}`,
-      { method: "PATCH", body: JSON.stringify({ name }) },
-    );
-    if (error) {
-      toast.error(error.message);
+    const promise = apiMutate<{ file: PublicFileWithPreview }>(`/api/files/${file.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+    toast.promise(promise, {
+      loading: "Renaming...",
+      success: (res) => res.message ?? "Renamed successfully",
+      error: (err: Error) => err.message,
+    });
+    try {
+      const { data } = await promise;
+      onUpdate(data.file);
+    } catch {
       setName(file.name);
-      return;
     }
-    if (data) onUpdate(data.file);
   }
 
   async function handleTrash() {
     setBusy(true);
-    const { error, message } = await apiFetch(`/api/files/${file.id}`, { method: "DELETE" });
-    setBusy(false);
-    setConfirmOpen(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    const promise = apiMutate(`/api/files/${file.id}`, { method: "DELETE" });
+    toast.promise(promise, {
+      loading: "Moving to trash...",
+      success: (res) => res.message ?? "Moved to trash",
+      error: (err: Error) => err.message,
+    });
+    try {
+      await promise;
+      onRemove(file.id, "trash");
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
     }
-    if (message) toast.success(message);
-    onRemove(file.id);
   }
 
   async function handleRestore() {
-    setBusy(true);
-    const { error, message } = await apiFetch(`/api/files/${file.id}/restore`, {
-      method: "POST",
+    const promise = apiMutate(`/api/files/${file.id}/restore`, { method: "POST" });
+    toast.promise(promise, {
+      loading: "Restoring...",
+      success: (res) => res.message ?? "Restored",
+      error: (err: Error) => err.message,
     });
-    setBusy(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      await promise;
+      onRemove(file.id, "restore");
+    } catch {
+      // toast.promise already surfaced the error
     }
-    if (message) toast.success(message);
-    onRemove(file.id);
   }
 
   async function handlePermanentDelete() {
     setBusy(true);
-    const { error, message } = await apiFetch(`/api/files/${file.id}/permanent`, {
-      method: "DELETE",
+    const promise = apiMutate(`/api/files/${file.id}/permanent`, { method: "DELETE" });
+    toast.promise(promise, {
+      loading: "Deleting forever...",
+      success: (res) => res.message ?? "File permanently deleted",
+      error: (err: Error) => err.message,
     });
-    setBusy(false);
-    setConfirmOpen(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      await promise;
+      onPurge(file.id);
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
     }
-    if (message) toast.success(message);
-    onPurge(file.id);
   }
 
   const nameField =
@@ -174,7 +190,7 @@ export function FileCard({
               variant="ghost"
               size="icon-sm"
               aria-label="File actions"
-              className="text-muted-foreground"
+              className="card-action-trigger text-muted-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_15%)] aria-expanded:bg-transparent focus-visible:ring-0"
             />
           }
         >
@@ -199,7 +215,7 @@ export function FileCard({
               variant="ghost"
               size="icon-sm"
               aria-label="File actions"
-              className="text-muted-foreground"
+              className="card-action-trigger text-muted-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_15%)] aria-expanded:bg-transparent focus-visible:ring-0"
             />
           }
         >
@@ -261,7 +277,7 @@ export function FileCard({
               onClick={mode === "trash" ? handlePermanentDelete : handleTrash}
               className="bg-danger text-danger-foreground hover:bg-danger/90"
             >
-              {mode === "trash" ? "Delete forever" : "Delete"}
+              {busy ? "Deleting..." : mode === "trash" ? "Delete forever" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -278,7 +294,7 @@ export function FileCard({
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
       >
-        <Card className="flex-row items-center gap-3 px-4 py-3">
+        <Card className="flex-row cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary">
           {thumbnail}
           <div className="min-w-0 flex-1">{nameField}</div>
           <span className="shrink-0 text-xs text-muted-foreground">
@@ -300,7 +316,7 @@ export function FileCard({
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.15 }}
     >
-      <Card className="gap-3 p-4">
+      <Card className="cursor-pointer gap-3 p-4 transition-colors hover:bg-secondary">
         {thumbnail}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">

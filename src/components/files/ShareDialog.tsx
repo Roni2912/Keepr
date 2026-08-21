@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api-client";
+import { apiMutate } from "@/lib/api-client";
 import type { PublicFileWithPreview } from "@/lib/files/preview";
 
 export function ShareDialog({
@@ -39,17 +39,23 @@ export function ShareDialog({
 
   async function setVisibility(visibility: "PUBLIC" | "PRIVATE") {
     setSubmitting(true);
-    const { data, error, message } = await apiFetch<{ file: PublicFileWithPreview }>(
-      `/api/files/${file.id}/visibility`,
-      { method: "PATCH", body: JSON.stringify({ visibility }) },
-    );
-    setSubmitting(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    const promise = apiMutate<{ file: PublicFileWithPreview }>(`/api/files/${file.id}/visibility`, {
+      method: "PATCH",
+      body: JSON.stringify({ visibility }),
+    });
+    toast.promise(promise, {
+      loading: visibility === "PUBLIC" ? "Creating public link..." : "Making private...",
+      success: (res) => res.message ?? "Updated",
+      error: (err: Error) => err.message,
+    });
+    try {
+      const { data } = await promise;
+      onUpdate(data.file);
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setSubmitting(false);
     }
-    if (data) onUpdate(data.file);
-    if (message) toast.success(message);
   }
 
   async function copyLink() {
@@ -89,11 +95,11 @@ export function ShareDialog({
               disabled={submitting}
               onClick={() => setVisibility("PRIVATE")}
             >
-              Make private
+              {submitting ? "Making private..." : "Make private"}
             </Button>
           ) : (
             <Button disabled={submitting} onClick={() => setVisibility("PUBLIC")}>
-              Create public link
+              {submitting ? "Creating..." : "Create public link"}
             </Button>
           )}
         </DialogFooter>

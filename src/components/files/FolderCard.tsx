@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Folder, MoreVertical, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,8 +23,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { apiFetch } from "@/lib/api-client";
+import { apiMutate } from "@/lib/api-client";
 import type { PublicFolder } from "@/lib/files/public-folder";
+
+function FolderGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M20,6h-8l-2-2H4C2.9,4,2.01,4.9,2.01,6L2,18c0,1.1,0.9,2,2,2h16c1.1,0,2-0.9,2-2V8C22,6.9,21.1,6,20,6z M15,9 c1.1,0,2,0.9,2,2c0,1.1-0.9,2-2,2s-2-0.9-2-2C13,9.9,13.9,9,15,9z M19,17h-8v-0.57c0-0.81,0.48-1.53,1.22-1.85 C13.07,14.21,14.01,14,15,14c0.99,0.21,1.93,0.21,2.78,0.58C18.52,14.9,19,15.62,19,16.43V17z"
+      />
+    </svg>
+  );
+}
 
 export function FolderCard({
   folder,
@@ -35,7 +46,7 @@ export function FolderCard({
   folder: PublicFolder;
   mode: "active" | "trash";
   onUpdate: (folder: PublicFolder) => void;
-  onRemove: (id: string, opts?: { purge?: boolean }) => void;
+  onRemove: (id: string, action: "trash" | "restore" | "purge") => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(folder.name);
@@ -48,58 +59,74 @@ export function FolderCard({
       setName(folder.name);
       return;
     }
-    const { data, error } = await apiFetch<{ folder: PublicFolder }>(
-      `/api/folders/${folder.id}`,
-      { method: "PATCH", body: JSON.stringify({ name }) },
-    );
-    if (error) {
-      toast.error(error.message);
+    const promise = apiMutate<{ folder: PublicFolder }>(`/api/folders/${folder.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+    toast.promise(promise, {
+      loading: "Renaming...",
+      success: (res) => res.message ?? "Renamed successfully",
+      error: (err: Error) => err.message,
+    });
+    try {
+      const { data } = await promise;
+      onUpdate(data.folder);
+    } catch {
       setName(folder.name);
-      return;
     }
-    if (data) onUpdate(data.folder);
   }
 
   async function handleTrash() {
     setBusy(true);
-    const { error, message } = await apiFetch(`/api/folders/${folder.id}`, { method: "DELETE" });
-    setBusy(false);
-    setConfirmOpen(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    const promise = apiMutate(`/api/folders/${folder.id}`, { method: "DELETE" });
+    toast.promise(promise, {
+      loading: "Moving to trash...",
+      success: (res) => res.message ?? "Moved to trash",
+      error: (err: Error) => err.message,
+    });
+    try {
+      await promise;
+      onRemove(folder.id, "trash");
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
     }
-    if (message) toast.success(message);
-    onRemove(folder.id);
   }
 
   async function handleRestore() {
-    setBusy(true);
-    const { error, message } = await apiFetch(`/api/folders/${folder.id}/restore`, {
-      method: "POST",
+    const promise = apiMutate(`/api/folders/${folder.id}/restore`, { method: "POST" });
+    toast.promise(promise, {
+      loading: "Restoring...",
+      success: (res) => res.message ?? "Restored",
+      error: (err: Error) => err.message,
     });
-    setBusy(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      await promise;
+      onRemove(folder.id, "restore");
+    } catch {
+      // toast.promise already surfaced the error
     }
-    if (message) toast.success(message);
-    onRemove(folder.id);
   }
 
   async function handlePermanentDelete() {
     setBusy(true);
-    const { error, message } = await apiFetch(`/api/folders/${folder.id}/permanent`, {
-      method: "DELETE",
+    const promise = apiMutate(`/api/folders/${folder.id}/permanent`, { method: "DELETE" });
+    toast.promise(promise, {
+      loading: "Deleting forever...",
+      success: (res) => res.message ?? "Folder permanently deleted",
+      error: (err: Error) => err.message,
     });
-    setBusy(false);
-    setConfirmOpen(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      await promise;
+      onRemove(folder.id, "purge");
+    } catch {
+      // toast.promise already surfaced the error
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
     }
-    if (message) toast.success(message);
-    onRemove(folder.id, { purge: true });
   }
 
   const nameField =
@@ -131,7 +158,7 @@ export function FolderCard({
             variant="ghost"
             size="icon-sm"
             aria-label="Folder actions"
-            className="text-muted-foreground"
+            className="card-action-trigger text-muted-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_15%)] aria-expanded:bg-transparent focus-visible:ring-0"
           />
         }
       >
@@ -173,8 +200,8 @@ export function FolderCard({
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.15 }}
     >
-      <Card className="flex-row items-center gap-3 px-4 py-3">
-        <Folder className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+      <Card className="flex-row cursor-pointer items-center gap-3 bg-secondary px-4 py-3 transition-colors hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_8%)]">
+        <FolderGlyph className="h-7 w-7 shrink-0 text-foreground" />
         <div className="min-w-0 flex-1">{nameField}</div>
         {actionsMenu}
       </Card>
@@ -197,7 +224,7 @@ export function FolderCard({
               onClick={mode === "active" ? handleTrash : handlePermanentDelete}
               className="bg-danger text-danger-foreground hover:bg-danger/90"
             >
-              {mode === "active" ? "Delete" : "Delete forever"}
+              {busy ? "Deleting..." : mode === "active" ? "Delete" : "Delete forever"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

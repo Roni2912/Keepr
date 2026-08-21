@@ -26,7 +26,7 @@ export default async function DashboardLayout({
       <div className="flex h-dvh flex-col overflow-hidden bg-secondary/40">
         <header className="flex shrink-0 items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <Link href="/dashboard" className="transition-opacity hover:opacity-80">
-            <Logo />
+            <Logo className="text-xl" markClassName="h-7 w-7" />
           </Link>
           <UserMenu user={user} />
         </header>

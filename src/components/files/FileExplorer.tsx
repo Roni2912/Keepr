@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "framer-motion";
-import { ChevronRight, FolderPlus, LayoutGrid, List, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderPlus, LayoutGrid, List, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FileCard } from "@/components/files/FileCard";
@@ -89,6 +89,8 @@ export function FileExplorer({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [foldersCollapsed, setFoldersCollapsed] = useState(false);
+  const [filesCollapsed, setFilesCollapsed] = useState(false);
   const [previewFile, setPreviewFile] = useState<PublicFileWithPreview | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const isFirstRun = useRef(true);
@@ -162,17 +164,26 @@ export function FileExplorer({
     );
   }
 
-  function handleRemove(id: string) {
+  function handleRemove(id: string, action: "trash" | "restore") {
     setFiles((current) => current.filter((file) => file.id !== id));
+    // Trashing a file drops it out of the active count; restoring adds it
+    // back. storageUsedBytes doesn't change either way - the file still
+    // occupies the same S3 space while it's sitting in trash.
+    setStats((current) => ({
+      ...current,
+      fileCount:
+        action === "trash" ? Math.max(0, current.fileCount - 1) : current.fileCount + 1,
+    }));
   }
 
   function handlePurge(id: string) {
     const removed = files.find((file) => file.id === id);
     setFiles((current) => current.filter((file) => file.id !== id));
+    // The file was already excluded from fileCount while it sat in trash -
+    // permanent delete only actually frees the S3 storage.
     if (removed) {
       setStats((current) => ({
         ...current,
-        fileCount: Math.max(0, current.fileCount - 1),
         storageUsedBytes: Math.max(0, current.storageUsedBytes - removed.sizeBytes),
       }));
     }
@@ -188,15 +199,27 @@ export function FileExplorer({
     );
   }
 
-  function handleFolderRemove(id: string, opts?: { purge?: boolean }) {
+  function handleFolderRemove(id: string, action: "trash" | "restore" | "purge") {
+    const affectedFiles = files.filter((file) => file.folderId === id);
     setFolders((current) => current.filter((folder) => folder.id !== id));
     setFiles((current) => current.filter((file) => file.folderId !== id));
-    if (opts?.purge) {
-      const purgedFiles = files.filter((file) => file.folderId === id);
-      const bytes = purgedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+
+    if (action === "trash") {
       setStats((current) => ({
         ...current,
-        fileCount: Math.max(0, current.fileCount - purgedFiles.length),
+        fileCount: Math.max(0, current.fileCount - affectedFiles.length),
+      }));
+    } else if (action === "restore") {
+      setStats((current) => ({
+        ...current,
+        fileCount: current.fileCount + affectedFiles.length,
+      }));
+    } else {
+      // purge: files were already excluded from fileCount while trashed -
+      // permanent delete only frees their S3 storage.
+      const bytes = affectedFiles.reduce((sum, file) => sum + file.sizeBytes, 0);
+      setStats((current) => ({
+        ...current,
         storageUsedBytes: Math.max(0, current.storageUsedBytes - bytes),
       }));
     }
@@ -310,55 +333,79 @@ export function FileExplorer({
         <>
           {hasFoldersSection && (
             <div className="flex flex-col gap-3">
-              <h2 className="text-xs font-semibold tracking-wide text-foreground uppercase">
+              <button
+                type="button"
+                onClick={() => setFoldersCollapsed((current) => !current)}
+                className="-ml-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold tracking-wide text-foreground uppercase transition-colors hover:bg-secondary"
+              >
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 transition-transform",
+                    foldersCollapsed && "-rotate-90",
+                  )}
+                />
                 Folders
-              </h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                <AnimatePresence initial={false}>
-                  {folders.map((folder) => (
-                    <FolderCard
-                      key={folder.id}
-                      folder={folder}
-                      mode={mode === "trash" ? "trash" : "active"}
-                      onUpdate={handleFolderUpdate}
-                      onRemove={handleFolderRemove}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
+              </button>
+              {!foldersCollapsed && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                  <AnimatePresence initial={false}>
+                    {folders.map((folder) => (
+                      <FolderCard
+                        key={folder.id}
+                        folder={folder}
+                        mode={mode === "trash" ? "trash" : "active"}
+                        onUpdate={handleFolderUpdate}
+                        onRemove={handleFolderRemove}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+              )}
             </div>
           )}
 
           {files.length > 0 && (
             <div className="flex flex-col gap-3">
               {hasFoldersSection && (
-                <h2 className="text-xs font-semibold tracking-wide text-foreground uppercase">
+                <button
+                  type="button"
+                  onClick={() => setFilesCollapsed((current) => !current)}
+                  className="-ml-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold tracking-wide text-foreground uppercase transition-colors hover:bg-secondary"
+                >
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 transition-transform",
+                      filesCollapsed && "-rotate-90",
+                    )}
+                  />
                   Files
-                </h2>
+                </button>
               )}
-              <div
-                className={cn(
-                  "gap-3",
-                  view === "grid"
-                    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-                    : "flex flex-col",
-                )}
-              >
-                <AnimatePresence initial={false}>
-                  {files.map((file) => (
-                    <FileCard
-                      key={file.id}
-                      file={file}
-                      view={view}
-                      mode={mode}
-                      onUpdate={handleUpdate}
-                      onRemove={handleRemove}
-                      onPurge={handlePurge}
-                      onPreview={handlePreview}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
+              {!filesCollapsed && (
+                <div
+                  className={cn(
+                    "gap-3",
+                    view === "grid"
+                      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                      : "flex flex-col",
+                  )}
+                >
+                  <AnimatePresence initial={false}>
+                    {files.map((file) => (
+                      <FileCard
+                        key={file.id}
+                        file={file}
+                        view={view}
+                        mode={mode}
+                        onUpdate={handleUpdate}
+                        onRemove={handleRemove}
+                        onPurge={handlePurge}
+                        onPreview={handlePreview}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+              )}
             </div>
           )}
           {nextCursor && (

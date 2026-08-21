@@ -41,3 +41,15 @@ export async function apiFetch<T>(
   }
   return body;
 }
+
+/**
+ * Same as apiFetch, but rejects on the { error } branch instead of returning
+ * it - lets a mutation be handed straight to sonner's toast.promise() so
+ * every rename/move/delete/restore shows a loading toast that flips to
+ * success or error, instead of appearing to do nothing while it's in flight.
+ */
+export async function apiMutate<T>(path: string, init: RequestInit = {}): Promise<{ data: T; message?: string }> {
+  const result = await apiFetch<T>(path, init);
+  if (result.error) throw new Error(result.error.message);
+  return result;
+}
